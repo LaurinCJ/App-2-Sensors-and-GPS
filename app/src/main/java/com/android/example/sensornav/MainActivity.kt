@@ -10,9 +10,22 @@ import android.widget.TextView
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.location.Location
+import android.widget.Button
+import android.widget.Toast
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import java.text.DateFormat
+import java.util.Date
+
 class MainActivity : Activity(), SensorEventListener {
 
     private lateinit var sensorManager: SensorManager
+    private lateinit var fusedLocationClient: FusedLocationProviderClient
 
     private var accelerometer: Sensor? = null
     private var magnetometer: Sensor? = null
@@ -24,6 +37,13 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var magnetometerDataTextView: TextView
     private lateinit var compassDataTextView: TextView
 
+    private lateinit var getLocationButton: Button
+    private lateinit var setHomeLocationButton: Button
+    private lateinit var locationStatusTextView: TextView
+    private lateinit var locationDataTextView: TextView
+    private lateinit var homeLocationTextView: TextView
+    private lateinit var distanceToHomeTextView: TextView
+
     private val accelerometerValues = FloatArray(3)
     private val magnetometerValues = FloatArray(3)
 
@@ -33,6 +53,11 @@ class MainActivity : Activity(), SensorEventListener {
     private var lastShakeTime = 0L
     private val shakeThreshold = 18.0f
     private val shakeCooldownMillis = 900L
+
+    private var currentLocation: Location? = null
+    private var homeLocation: Location? = null
+
+    private val locationPermissionRequestCode = 1001
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,12 +70,29 @@ class MainActivity : Activity(), SensorEventListener {
         magnetometerDataTextView = findViewById(R.id.magnetometerDataTextView)
         compassDataTextView = findViewById(R.id.compassDataTextView)
 
+        getLocationButton = findViewById(R.id.getLocationButton)
+        setHomeLocationButton = findViewById(R.id.setHomeLocationButton)
+        locationStatusTextView = findViewById(R.id.locationStatusTextView)
+        locationDataTextView = findViewById(R.id.locationDataTextView)
+        homeLocationTextView = findViewById(R.id.homeLocationTextView)
+        distanceToHomeTextView = findViewById(R.id.distanceToHomeTextView)
+
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
 
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         magnetometer = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
 
         updateSensorAvailabilityText()
+        updateLocationPermissionText()
+
+        getLocationButton.setOnClickListener {
+            handleGetCurrentLocationButtonClick()
+        }
+
+        setHomeLocationButton.setOnClickListener {
+            setHomeHere()
+        }
     }
 
     override fun onResume() {
@@ -211,6 +253,182 @@ class MainActivity : Activity(), SensorEventListener {
             "Heading: ${formatNumber(azimuthDegrees)}° ${headingToDirection(azimuthDegrees)}"
     }
 
+    private fun handleGetCurrentLocationButtonClick() {
+        if (!hasLocationPermission()) {
+            locationStatusTextView.text = "Location status: requesting permission..."
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                locationPermissionRequestCode
+            )
+            return
+        }
+
+        requestCurrentLocationFromDevice()
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val fineLocationGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        val coarseLocationGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        return fineLocationGranted || coarseLocationGranted
+    }
+
+    private fun updateLocationPermissionText() {
+        locationStatusTextView.text = if (hasLocationPermission()) {
+            "Location status: permission granted. Tap Get Current Location."
+        } else {
+            "Location status: permission not granted. Tap Get Current Location to request permission."
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestCurrentLocationFromDevice() {
+        locationStatusTextView.text = "Location status: requesting current location..."
+
+        fusedLocationClient.getCurrentLocation(
+            Priority.PRIORITY_HIGH_ACCURACY,
+            null
+        ).addOnSuccessListener { location ->
+            if (location != null) {
+                currentLocation = location
+                updateLocationUi(location)
+                updateDistanceToHomeUi()
+            } else {
+                locationStatusTextView.text =
+                    "Location status: current location was null. Trying last known location..."
+                requestLastKnownLocationFallback()
+            }
+        }.addOnFailureListener { exception ->
+            locationStatusTextView.text =
+                "Location status: request failed: ${exception.message}"
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestLastKnownLocationFallback() {
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { location ->
+                if (location != null) {
+                    currentLocation = location
+                    updateLocationUi(location)
+                    updateDistanceToHomeUi()
+                } else {
+                    locationStatusTextView.text =
+                        "Location status: no current or last known location available. Set an emulator location and try again."
+                }
+            }
+            .addOnFailureListener { exception ->
+                locationStatusTextView.text =
+                    "Location status: fallback failed: ${exception.message}"
+            }
+    }
+
+    private fun updateLocationUi(location: Location) {
+        val providerText = location.provider ?: "unknown"
+        val altitudeText = if (location.hasAltitude()) {
+            "${formatNumber(location.altitude)} m"
+        } else {
+            "Not available"
+        }
+
+        val timeText = DateFormat.getTimeInstance().format(Date(location.time))
+
+        locationStatusTextView.text = "Location status: location received"
+
+        locationDataTextView.text =
+            "Latitude: ${formatNumber(location.latitude)}\n" +
+                    "Longitude: ${formatNumber(location.longitude)}\n" +
+                    "Accuracy: ${formatNumber(location.accuracy)} m\n" +
+                    "Altitude: $altitudeText\n" +
+                    "Provider: $providerText\n" +
+                    "Time: $timeText"
+    }
+
+    private fun setHomeHere() {
+        val location = currentLocation
+
+        if (location == null) {
+            Toast.makeText(
+                this,
+                "Get your current location before setting home.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        homeLocation = Location("home").apply {
+            latitude = location.latitude
+            longitude = location.longitude
+        }
+
+        homeLocationTextView.text =
+            "Home location:\nLatitude: ${formatNumber(location.latitude)}\n" +
+                    "Longitude: ${formatNumber(location.longitude)}"
+
+        updateDistanceToHomeUi()
+    }
+
+    private fun updateDistanceToHomeUi() {
+        val current = currentLocation
+        val home = homeLocation
+
+        if (current == null || home == null) {
+            distanceToHomeTextView.text = "Distance to home: --"
+            return
+        }
+
+        val results = FloatArray(2)
+
+        Location.distanceBetween(
+            current.latitude,
+            current.longitude,
+            home.latitude,
+            home.longitude,
+            results
+        )
+
+        val distanceMeters = results[0]
+        var bearingDegrees = results[1]
+
+        if (bearingDegrees < 0) {
+            bearingDegrees += 360f
+        }
+
+        distanceToHomeTextView.text =
+            "Distance to home: ${formatNumber(distanceMeters)} m\n" +
+                    "Bearing to home: ${formatNumber(bearingDegrees)}° ${headingToDirection(bearingDegrees)}"
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == locationPermissionRequestCode) {
+            val permissionGranted = grantResults.any {
+                it == PackageManager.PERMISSION_GRANTED
+            }
+
+            if (permissionGranted) {
+                locationStatusTextView.text =
+                    "Location status: permission granted. Requesting location..."
+                requestCurrentLocationFromDevice()
+            } else {
+                locationStatusTextView.text =
+                    "Location status: permission denied. GPS features cannot run without location permission."
+            }
+        }
+    }
+
     private fun headingToDirection(degrees: Float): String {
         return when {
             degrees >= 337.5f || degrees < 22.5f -> "N"
@@ -229,6 +447,6 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun formatNumber(value: Double): String {
-        return String.format("%.2f", value)
+        return String.format("%.6f", value)
     }
 }
