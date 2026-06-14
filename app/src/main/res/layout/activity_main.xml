@@ -1,19 +1,177 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context=".MainActivity">
+    android:padding="20dp">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Hello World!"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:orientation="vertical">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <TextView
+            android:id="@+id/titleTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="SensorNav"
+            android:textSize="30sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp"
+        />
+
+        <TextView
+            android:id="@+id/subtitleTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sensors + GPS location demo"
+            android:textSize="16sp"
+            android:paddingBottom="20dp"
+        />
+
+        <TextView
+            android:id="@+id/sensorStatusTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Checking sensor availability..."
+            android:textSize="16sp"
+            android:paddingBottom="20dp"
+        />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Accelerometer"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp"
+        />
+
+        <TextView
+            android:id="@+id/accelerometerDataTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Waiting for accelerometer data..."
+            android:textSize="16sp"
+            android:paddingBottom="16dp"
+        />
+
+        <TextView
+            android:id="@+id/tiltDataTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pitch: --\nRoll: --"
+            android:textSize="16sp"
+            android:paddingBottom="16dp"
+        />
+
+        <TextView
+            android:id="@+id/shakeStatusTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Shake status: No shake detected"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:paddingBottom="24dp"
+        />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Magnetometer / Compass"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp"
+        />
+
+        <TextView
+            android:id="@+id/magnetometerDataTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Waiting for magnetometer data..."
+            android:textSize="16sp"
+            android:paddingBottom="16dp"
+        />
+
+        <TextView
+            android:id="@+id/compassDataTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Heading: --"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:paddingBottom="24dp"
+        />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="GPS / Location"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp"
+        />
+
+        <Button
+            android:id="@+id/getLocationButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Get Current Location"
+        />
+
+        <Button
+            android:id="@+id/setHomeLocationButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Set Home Here"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
+        />
+
+        <TextView
+            android:id="@+id/locationStatusTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Location status: waiting for permission or location request"
+            android:textSize="16sp"
+            android:paddingBottom="12dp"
+        />
+
+        <TextView
+            android:id="@+id/locationDataTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Latitude: --\nLongitude: --\nAccuracy: --\nAltitude: --\nProvider: --\nTime: --"
+            android:textSize="16sp"
+            android:paddingBottom="16dp"
+        />
+
+        <TextView
+            android:id="@+id/homeLocationTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Home location: not set"
+            android:textSize="16sp"
+            android:paddingBottom="12dp"
+        />
+
+        <TextView
+            android:id="@+id/distanceToHomeTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Distance to home: --"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:paddingBottom="24dp"
+        />
+
+        <TextView
+            android:id="@+id/instructionsTextView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Test instructions:\n• Tilt the phone to change pitch and roll.\n• Rotate the phone to change compass heading.\n• Shake the phone to trigger shake detection.\n• Use the emulator location controls or a physical phone to test GPS.\n• Tap Get Current Location, then Set Home Here."
+            android:textSize="16sp"
+        />
+
+    </LinearLayout>
+</ScrollView>
