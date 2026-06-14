@@ -18,9 +18,13 @@ import android.widget.Button
 import android.widget.Toast
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.Priority
 import java.text.DateFormat
 import java.util.Date
+import android.os.Looper
 
 class MainActivity : Activity(), SensorEventListener {
 
@@ -38,6 +42,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var compassDataTextView: TextView
 
     private lateinit var getLocationButton: Button
+    private lateinit var liveTrackingButton: Button
     private lateinit var setHomeLocationButton: Button
     private lateinit var locationStatusTextView: TextView
     private lateinit var locationDataTextView: TextView
@@ -57,7 +62,29 @@ class MainActivity : Activity(), SensorEventListener {
     private var currentLocation: Location? = null
     private var homeLocation: Location? = null
 
+    private var pendingLocationAction = LocationAction.NONE
+    private enum class LocationAction {
+        NONE,
+        ONE_TIME_LOCATION,
+        LIVE_TRACKING
+    }
+
     private val locationPermissionRequestCode = 1001
+    private var isLiveTracking = false
+    private val liveTrackingIntervalMillis = 1000L
+
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(locationResult: LocationResult) {
+            val location = locationResult.lastLocation ?: return
+
+            currentLocation = location
+            updateLocationUi(location)
+            updateDistanceToHomeUi()
+
+            locationStatusTextView.text =
+                "Location status: live tracking update received"
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +98,7 @@ class MainActivity : Activity(), SensorEventListener {
         compassDataTextView = findViewById(R.id.compassDataTextView)
 
         getLocationButton = findViewById(R.id.getLocationButton)
+        liveTrackingButton = findViewById(R.id.liveTrackingButton)
         setHomeLocationButton = findViewById(R.id.setHomeLocationButton)
         locationStatusTextView = findViewById(R.id.locationStatusTextView)
         locationDataTextView = findViewById(R.id.locationDataTextView)
@@ -88,6 +116,10 @@ class MainActivity : Activity(), SensorEventListener {
 
         getLocationButton.setOnClickListener {
             handleGetCurrentLocationButtonClick()
+        }
+
+        liveTrackingButton.setOnClickListener {
+            toggleLiveTracking()
         }
 
         setHomeLocationButton.setOnClickListener {
@@ -118,6 +150,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         sensorManager.unregisterListener(this)
+        stopLiveTracking()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -255,6 +288,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun handleGetCurrentLocationButtonClick() {
         if (!hasLocationPermission()) {
+            pendingLocationAction = LocationAction.ONE_TIME_LOCATION
+
             locationStatusTextView.text = "Location status: requesting permission..."
             requestPermissions(
                 arrayOf(
@@ -350,6 +385,63 @@ class MainActivity : Activity(), SensorEventListener {
                     "Time: $timeText"
     }
 
+    private fun toggleLiveTracking() {
+        if (isLiveTracking) {
+            stopLiveTracking()
+        } else {
+            startLiveTracking()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLiveTracking() {
+        if (!hasLocationPermission()) {
+            pendingLocationAction = LocationAction.LIVE_TRACKING
+
+            locationStatusTextView.text = "Location status: requesting permission for live tracking..."
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                locationPermissionRequestCode
+            )
+            return
+        }
+
+        val locationRequest = LocationRequest.Builder(
+            Priority.PRIORITY_HIGH_ACCURACY,
+            liveTrackingIntervalMillis
+        )
+            .setMinUpdateIntervalMillis(liveTrackingIntervalMillis)
+            .setMaxUpdateDelayMillis(liveTrackingIntervalMillis * 2)
+            .build()
+
+        fusedLocationClient.requestLocationUpdates(
+            locationRequest,
+            locationCallback,
+            Looper.getMainLooper()
+        ).addOnSuccessListener {
+            isLiveTracking = true
+            liveTrackingButton.text = "Stop Live Tracking"
+            locationStatusTextView.text =
+                "Location status: live tracking started. Updates every 6-10 seconds."
+        }.addOnFailureListener { exception ->
+            locationStatusTextView.text =
+                "Location status: could not start live tracking: ${exception.message}"
+        }
+    }
+
+    private fun stopLiveTracking() {
+        if (!isLiveTracking) return
+
+        fusedLocationClient.removeLocationUpdates(locationCallback)
+
+        isLiveTracking = false
+        liveTrackingButton.text = "Start Live Tracking"
+        locationStatusTextView.text = "Location status: live tracking stopped"
+    }
+
     private fun setHomeHere() {
         val location = currentLocation
 
@@ -419,10 +511,17 @@ class MainActivity : Activity(), SensorEventListener {
             }
 
             if (permissionGranted) {
-                locationStatusTextView.text =
-                    "Location status: permission granted. Requesting location..."
-                requestCurrentLocationFromDevice()
+                locationStatusTextView.text = "Location status: permission granted."
+
+                when (pendingLocationAction) {
+                    LocationAction.ONE_TIME_LOCATION -> requestCurrentLocationFromDevice()
+                    LocationAction.LIVE_TRACKING -> startLiveTracking()
+                    LocationAction.NONE -> updateLocationPermissionText()
+                }
+
+                pendingLocationAction = LocationAction.NONE
             } else {
+                pendingLocationAction = LocationAction.NONE
                 locationStatusTextView.text =
                     "Location status: permission denied. GPS features cannot run without location permission."
             }

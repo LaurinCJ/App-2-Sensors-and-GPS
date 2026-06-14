@@ -117,7 +117,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Get Current Location"
-        />
+        /> <!-- Location Ping Button -->
+
+        <Button
+            android:id="@+id/liveTrackingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Start Live Tracking"
+            android:layout_marginTop="8dp"
+        /> <!-- Button to Start Live Tracking -->
 
         <Button
             android:id="@+id/setHomeLocationButton"
@@ -126,7 +134,7 @@
             android:text="Set Home Here"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="16dp"
-        />
+        /> <!-- Set Home Button -->
 
         <TextView
             android:id="@+id/locationStatusTextView"
