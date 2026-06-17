@@ -1,53 +1,46 @@
 package com.android.example.sensornav
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Bundle
-import android.widget.TextView
-import kotlin.math.atan2
-import kotlin.math.sqrt
-
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.pm.PackageManager
 import android.location.Location
+import android.os.Bundle
 import android.widget.Button
+import android.widget.TextView
 import android.widget.Toast
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.Priority
-import java.text.DateFormat
-import java.util.Date
-import android.os.Looper
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
-class MainActivity : Activity(), SensorEventListener {
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+
+class MainActivity : Activity(), SensorEventListener, GeoBalanceGameView.GameListener {
 
     private lateinit var sensorManager: SensorManager
     private lateinit var fusedLocationClient: FusedLocationProviderClient
 
+    private lateinit var geoBalanceGameView: GeoBalanceGameView
+    private lateinit var targetInfoTextView: TextView
+    private lateinit var headingInfoTextView: TextView
+    private lateinit var scoreTextView: TextView
+    private lateinit var gameStatusTextView: TextView
+    private lateinit var setCurrentPositionButton: Button
+    private lateinit var startGameButton: Button
+    private lateinit var debugInfoTextView: TextView
+
     private var accelerometer: Sensor? = null
     private var magnetometer: Sensor? = null
-
-    private lateinit var sensorStatusTextView: TextView
-    private lateinit var accelerometerDataTextView: TextView
-    private lateinit var tiltDataTextView: TextView
-    private lateinit var shakeStatusTextView: TextView
-    private lateinit var magnetometerDataTextView: TextView
-    private lateinit var compassDataTextView: TextView
-
-    private lateinit var getLocationButton: Button
-    private lateinit var liveTrackingButton: Button
-    private lateinit var setHomeLocationButton: Button
-    private lateinit var locationStatusTextView: TextView
-    private lateinit var locationDataTextView: TextView
-    private lateinit var homeLocationTextView: TextView
-    private lateinit var distanceToHomeTextView: TextView
 
     private val accelerometerValues = FloatArray(3)
     private val magnetometerValues = FloatArray(3)
@@ -55,55 +48,36 @@ class MainActivity : Activity(), SensorEventListener {
     private var hasAccelerometerReading = false
     private var hasMagnetometerReading = false
 
-    private var lastShakeTime = 0L
-    private val shakeThreshold = 18.0f
-    private val shakeCooldownMillis = 900L
+    private var currentHeadingDegrees = 0f
+    private var smoothedHeadingDegrees = 0f
+    private var requiredHeadingDegrees = 0f
+    private var hasSmoothedHeading = false
 
     private var currentLocation: Location? = null
-    private var homeLocation: Location? = null
-
-    private var pendingLocationAction = LocationAction.NONE
-    private enum class LocationAction {
-        NONE,
-        ONE_TIME_LOCATION,
-        LIVE_TRACKING
-    }
+    private var isCurrentPositionSet = false
 
     private val locationPermissionRequestCode = 1001
-    private var isLiveTracking = false
-    private val liveTrackingIntervalMillis = 1000L
 
-    private val locationCallback = object : LocationCallback() {
-        override fun onLocationResult(locationResult: LocationResult) {
-            val location = locationResult.lastLocation ?: return
-
-            currentLocation = location
-            updateLocationUi(location)
-            updateDistanceToHomeUi()
-
-            locationStatusTextView.text =
-                "Location status: live tracking update received"
-        }
+    private val nullIslandLocation = Location("Null Island").apply {
+        latitude = 0.0
+        longitude = 0.0
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        hideSystemBars()
 
-        sensorStatusTextView = findViewById(R.id.sensorStatusTextView)
-        accelerometerDataTextView = findViewById(R.id.accelerometerDataTextView)
-        tiltDataTextView = findViewById(R.id.tiltDataTextView)
-        shakeStatusTextView = findViewById(R.id.shakeStatusTextView)
-        magnetometerDataTextView = findViewById(R.id.magnetometerDataTextView)
-        compassDataTextView = findViewById(R.id.compassDataTextView)
+        geoBalanceGameView = findViewById(R.id.geoBalanceGameView)
+        targetInfoTextView = findViewById(R.id.targetInfoTextView)
+        headingInfoTextView = findViewById(R.id.headingInfoTextView)
+        scoreTextView = findViewById(R.id.scoreTextView)
+        gameStatusTextView = findViewById(R.id.gameStatusTextView)
+        setCurrentPositionButton = findViewById(R.id.setCurrentPositionButton)
+        startGameButton = findViewById(R.id.startGameButton)
+        debugInfoTextView = findViewById(R.id.debugInfoTextView)
 
-        getLocationButton = findViewById(R.id.getLocationButton)
-        liveTrackingButton = findViewById(R.id.liveTrackingButton)
-        setHomeLocationButton = findViewById(R.id.setHomeLocationButton)
-        locationStatusTextView = findViewById(R.id.locationStatusTextView)
-        locationDataTextView = findViewById(R.id.locationDataTextView)
-        homeLocationTextView = findViewById(R.id.homeLocationTextView)
-        distanceToHomeTextView = findViewById(R.id.distanceToHomeTextView)
+        geoBalanceGameView.setGameListener(this)
 
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
@@ -111,30 +85,28 @@ class MainActivity : Activity(), SensorEventListener {
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         magnetometer = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
 
-        updateSensorAvailabilityText()
-        updateLocationPermissionText()
+        startGameButton.isEnabled = false
 
-        getLocationButton.setOnClickListener {
-            handleGetCurrentLocationButtonClick()
+        setCurrentPositionButton.setOnClickListener {
+            handleSetCurrentPositionClick()
         }
 
-        liveTrackingButton.setOnClickListener {
-            toggleLiveTracking()
+        startGameButton.setOnClickListener {
+            startGeoBalanceGame()
         }
 
-        setHomeLocationButton.setOnClickListener {
-            setHomeHere()
-        }
+        updateInitialStatusText()
     }
 
     override fun onResume() {
         super.onResume()
+        hideSystemBars()
 
         accelerometer?.also { sensor ->
             sensorManager.registerListener(
                 this,
                 sensor,
-                SensorManager.SENSOR_DELAY_UI
+                SensorManager.SENSOR_DELAY_GAME
             )
         }
 
@@ -142,7 +114,7 @@ class MainActivity : Activity(), SensorEventListener {
             sensorManager.registerListener(
                 this,
                 sensor,
-                SensorManager.SENSOR_DELAY_UI
+                SensorManager.SENSOR_DELAY_GAME
             )
         }
     }
@@ -150,7 +122,11 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         sensorManager.unregisterListener(this)
-        stopLiveTracking()
+
+        if (geoBalanceGameView.isGameRunning()) {
+            geoBalanceGameView.cancelGame()
+            resetForNewAttempt("Game paused. Set current position again before starting.")
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -158,103 +134,188 @@ class MainActivity : Activity(), SensorEventListener {
 
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
-                System.arraycopy(event.values, 0, accelerometerValues, 0, accelerometerValues.size)
+                System.arraycopy(
+                    event.values,
+                    0,
+                    accelerometerValues,
+                    0,
+                    accelerometerValues.size
+                )
+
                 hasAccelerometerReading = true
-                updateAccelerometerUi()
-                updateTiltUi()
-                updateShakeUi()
+
+                geoBalanceGameView.setTiltFromAccelerometer(
+                    accelerometerValues[0],
+                    accelerometerValues[1]
+                )
             }
 
             Sensor.TYPE_MAGNETIC_FIELD -> {
-                System.arraycopy(event.values, 0, magnetometerValues, 0, magnetometerValues.size)
+                System.arraycopy(
+                    event.values,
+                    0,
+                    magnetometerValues,
+                    0,
+                    magnetometerValues.size
+                )
+
                 hasMagnetometerReading = true
-                updateMagnetometerUi()
             }
         }
 
-        updateCompassUi()
+        updateCompassHeading()
+        updateDebugText()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // Not needed for this first sensor display.
+        // No action needed for this project.
     }
 
-    private fun updateSensorAvailabilityText() {
+    private fun updateInitialStatusText() {
         val accelerometerStatus = if (accelerometer != null) {
-            "Accelerometer: available"
+            "Accelerometer available"
         } else {
-            "Accelerometer: NOT available"
+            "Accelerometer NOT available"
         }
 
         val magnetometerStatus = if (magnetometer != null) {
-            "Magnetometer: available"
+            "Magnetometer available"
         } else {
-            "Magnetometer: NOT available"
+            "Magnetometer NOT available"
         }
 
-        sensorStatusTextView.text = "$accelerometerStatus\n$magnetometerStatus"
+        targetInfoTextView.text =
+            "Target: Null Island (0.000000°, 0.000000°). Set current position to calculate bearing."
+
+        headingInfoTextView.text = "Current heading: -- | Target heading: --"
+
+        gameStatusTextView.text =
+            "Set current position to unlock Start Game. Keep the blue dot in the bullseye, avoid red enemies, and point within ±8° of the target heading for bonus points."
+
+        debugInfoTextView.text = "Debug: $accelerometerStatus | $magnetometerStatus"
     }
 
-    private fun updateAccelerometerUi() {
-        val x = accelerometerValues[0]
-        val y = accelerometerValues[1]
-        val z = accelerometerValues[2]
+    private fun handleSetCurrentPositionClick() {
+        if (geoBalanceGameView.isGameRunning()) {
+            Toast.makeText(this, "Finish the current game first.", Toast.LENGTH_SHORT).show()
+            return
+        }
 
-        accelerometerDataTextView.text =
-            "X: ${formatNumber(x)} m/s²\n" +
-                    "Y: ${formatNumber(y)} m/s²\n" +
-                    "Z: ${formatNumber(z)} m/s²"
+        if (!hasLocationPermission()) {
+            gameStatusTextView.text = "Requesting location permission..."
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                locationPermissionRequestCode
+            )
+            return
+        }
+
+        requestCurrentPositionForChallenge()
     }
 
-    private fun updateTiltUi() {
-        val x = accelerometerValues[0]
-        val y = accelerometerValues[1]
-        val z = accelerometerValues[2]
+    private fun startGeoBalanceGame() {
+        if (!isCurrentPositionSet) {
+            Toast.makeText(this, "Set current position before starting.", Toast.LENGTH_SHORT).show()
+            return
+        }
 
-        val pitchRadians = atan2(-x, sqrt(y * y + z * z))
-        val rollRadians = atan2(y, z)
+        isCurrentPositionSet = false
+        startGameButton.isEnabled = false
+        setCurrentPositionButton.isEnabled = false
 
-        val pitchDegrees = Math.toDegrees(pitchRadians.toDouble())
-        val rollDegrees = Math.toDegrees(rollRadians.toDouble())
+        scoreTextView.text = "Score: 0 | Time: 0.0s | Heading bonus: inactive"
 
-        tiltDataTextView.text =
-            "Pitch: ${formatNumber(pitchDegrees)}°\n" +
-                    "Roll: ${formatNumber(rollDegrees)}°"
+        gameStatusTextView.text =
+            "Game running. Stay in the bullseye, avoid enemies, and point toward ${formatHeading(requiredHeadingDegrees)}°."
+
+        geoBalanceGameView.startGame(requiredHeadingDegrees)
     }
 
-    private fun updateShakeUi() {
-        val x = accelerometerValues[0]
-        val y = accelerometerValues[1]
-        val z = accelerometerValues[2]
+    private fun resetForNewAttempt(message: String) {
+        isCurrentPositionSet = false
+        startGameButton.isEnabled = false
+        setCurrentPositionButton.isEnabled = true
 
-        val accelerationMagnitude = sqrt(x * x + y * y + z * z)
-        val currentTime = System.currentTimeMillis()
+        gameStatusTextView.text = message
+    }
 
-        if (
-            accelerationMagnitude > shakeThreshold &&
-            currentTime - lastShakeTime > shakeCooldownMillis
-        ) {
-            lastShakeTime = currentTime
-            shakeStatusTextView.text = "Shake status: Shake detected!"
-        } else if (currentTime - lastShakeTime > shakeCooldownMillis) {
-            shakeStatusTextView.text = "Shake status: No shake detected"
+    private fun hasLocationPermission(): Boolean {
+        val fineLocationGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        val coarseLocationGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        return fineLocationGranted || coarseLocationGranted
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestCurrentPositionForChallenge() {
+        gameStatusTextView.text = "Getting current position..."
+
+        fusedLocationClient.getCurrentLocation(
+            Priority.PRIORITY_HIGH_ACCURACY,
+            null
+        ).addOnSuccessListener { location ->
+            if (location != null) {
+                applyCurrentPosition(location)
+            } else {
+                gameStatusTextView.text =
+                    "Current position was null. Trying last known position..."
+                requestLastKnownPositionFallback()
+            }
+        }.addOnFailureListener { exception ->
+            gameStatusTextView.text =
+                "Location request failed: ${exception.message}"
         }
     }
 
-    private fun updateMagnetometerUi() {
-        val x = magnetometerValues[0]
-        val y = magnetometerValues[1]
-        val z = magnetometerValues[2]
-
-        magnetometerDataTextView.text =
-            "X: ${formatNumber(x)} μT\n" +
-                    "Y: ${formatNumber(y)} μT\n" +
-                    "Z: ${formatNumber(z)} μT"
+    @SuppressLint("MissingPermission")
+    private fun requestLastKnownPositionFallback() {
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { location ->
+                if (location != null) {
+                    applyCurrentPosition(location)
+                } else {
+                    gameStatusTextView.text =
+                        "No current or last known position available. Set an emulator location or try again."
+                }
+            }
+            .addOnFailureListener { exception ->
+                gameStatusTextView.text =
+                    "Last known position failed: ${exception.message}"
+            }
     }
 
-    private fun updateCompassUi() {
+    private fun applyCurrentPosition(location: Location) {
+        currentLocation = location
+
+        requiredHeadingDegrees = normalizeHeading(location.bearingTo(nullIslandLocation))
+        geoBalanceGameView.setHeading(currentHeadingDegrees)
+
+        isCurrentPositionSet = true
+        startGameButton.isEnabled = true
+
+        val distanceKilometers = location.distanceTo(nullIslandLocation) / 1000.0
+
+        targetInfoTextView.text =
+            "Target: Null Island (0.000000°, 0.000000°)\n" +
+                    "Current position: ${formatCoordinate(location.latitude)}, ${formatCoordinate(location.longitude)}\n" +
+                    "Distance to target: ${formatNumber(distanceKilometers)} km\n" +
+                    "Required heading: ${formatHeading(requiredHeadingDegrees)}° ${headingToDirection(requiredHeadingDegrees)}"
+
+        gameStatusTextView.text =
+            "Position set. Start Game is now available. Each new attempt requires setting position again."
+
+        updateHeadingText()
+        updateDebugText()
+    }
+
+    private fun updateCompassHeading() {
         if (!hasAccelerometerReading || !hasMagnetometerReading) {
-            compassDataTextView.text = "Heading: waiting for both sensors..."
             return
         }
 
@@ -269,232 +330,84 @@ class MainActivity : Activity(), SensorEventListener {
         )
 
         if (!success) {
-            compassDataTextView.text = "Heading: unable to calculate"
             return
         }
 
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
 
         val azimuthRadians = orientationAngles[0]
-        var azimuthDegrees = Math.toDegrees(azimuthRadians.toDouble()).toFloat()
-
-        if (azimuthDegrees < 0) {
-            azimuthDegrees += 360f
-        }
-
-        compassDataTextView.text =
-            "Heading: ${formatNumber(azimuthDegrees)}° ${headingToDirection(azimuthDegrees)}"
-    }
-
-    private fun handleGetCurrentLocationButtonClick() {
-        if (!hasLocationPermission()) {
-            pendingLocationAction = LocationAction.ONE_TIME_LOCATION
-
-            locationStatusTextView.text = "Location status: requesting permission..."
-            requestPermissions(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                ),
-                locationPermissionRequestCode
-            )
-            return
-        }
-
-        requestCurrentLocationFromDevice()
-    }
-
-    private fun hasLocationPermission(): Boolean {
-        val fineLocationGranted =
-            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        val coarseLocationGranted =
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        return fineLocationGranted || coarseLocationGranted
-    }
-
-    private fun updateLocationPermissionText() {
-        locationStatusTextView.text = if (hasLocationPermission()) {
-            "Location status: permission granted. Tap Get Current Location."
-        } else {
-            "Location status: permission not granted. Tap Get Current Location to request permission."
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun requestCurrentLocationFromDevice() {
-        locationStatusTextView.text = "Location status: requesting current location..."
-
-        fusedLocationClient.getCurrentLocation(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            null
-        ).addOnSuccessListener { location ->
-            if (location != null) {
-                currentLocation = location
-                updateLocationUi(location)
-                updateDistanceToHomeUi()
-            } else {
-                locationStatusTextView.text =
-                    "Location status: current location was null. Trying last known location..."
-                requestLastKnownLocationFallback()
-            }
-        }.addOnFailureListener { exception ->
-            locationStatusTextView.text =
-                "Location status: request failed: ${exception.message}"
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun requestLastKnownLocationFallback() {
-        fusedLocationClient.lastLocation
-            .addOnSuccessListener { location ->
-                if (location != null) {
-                    currentLocation = location
-                    updateLocationUi(location)
-                    updateDistanceToHomeUi()
-                } else {
-                    locationStatusTextView.text =
-                        "Location status: no current or last known location available. Set an emulator location and try again."
-                }
-            }
-            .addOnFailureListener { exception ->
-                locationStatusTextView.text =
-                    "Location status: fallback failed: ${exception.message}"
-            }
-    }
-
-    private fun updateLocationUi(location: Location) {
-        val providerText = location.provider ?: "unknown"
-        val altitudeText = if (location.hasAltitude()) {
-            "${formatNumber(location.altitude)} m"
-        } else {
-            "Not available"
-        }
-
-        val timeText = DateFormat.getTimeInstance().format(Date(location.time))
-
-        locationStatusTextView.text = "Location status: location received"
-
-        locationDataTextView.text =
-            "Latitude: ${formatNumber(location.latitude)}\n" +
-                    "Longitude: ${formatNumber(location.longitude)}\n" +
-                    "Accuracy: ${formatNumber(location.accuracy)} m\n" +
-                    "Altitude: $altitudeText\n" +
-                    "Provider: $providerText\n" +
-                    "Time: $timeText"
-    }
-
-    private fun toggleLiveTracking() {
-        if (isLiveTracking) {
-            stopLiveTracking()
-        } else {
-            startLiveTracking()
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun startLiveTracking() {
-        if (!hasLocationPermission()) {
-            pendingLocationAction = LocationAction.LIVE_TRACKING
-
-            locationStatusTextView.text = "Location status: requesting permission for live tracking..."
-            requestPermissions(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                ),
-                locationPermissionRequestCode
-            )
-            return
-        }
-
-        val locationRequest = LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            liveTrackingIntervalMillis
+        val rawHeadingDegrees = normalizeHeading(
+            Math.toDegrees(azimuthRadians.toDouble()).toFloat()
         )
-            .setMinUpdateIntervalMillis(liveTrackingIntervalMillis)
-            .setMaxUpdateDelayMillis(liveTrackingIntervalMillis * 2)
-            .build()
 
-        fusedLocationClient.requestLocationUpdates(
-            locationRequest,
-            locationCallback,
-            Looper.getMainLooper()
-        ).addOnSuccessListener {
-            isLiveTracking = true
-            liveTrackingButton.text = "Stop Live Tracking"
-            locationStatusTextView.text =
-                "Location status: live tracking started. Updates every 6-10 seconds."
-        }.addOnFailureListener { exception ->
-            locationStatusTextView.text =
-                "Location status: could not start live tracking: ${exception.message}"
+        currentHeadingDegrees = rawHeadingDegrees
+
+        smoothedHeadingDegrees = if (!hasSmoothedHeading) {
+            hasSmoothedHeading = true
+            rawHeadingDegrees
+        } else {
+            smoothHeading(smoothedHeadingDegrees, rawHeadingDegrees, 0.12f)
         }
+
+        geoBalanceGameView.setHeading(smoothedHeadingDegrees)
+        updateHeadingText()
     }
 
-    private fun stopLiveTracking() {
-        if (!isLiveTracking) return
+    private fun updateHeadingText() {
+        val headingError = calculateHeadingError(
+            smoothedHeadingDegrees,
+            requiredHeadingDegrees
+        )
 
-        fusedLocationClient.removeLocationUpdates(locationCallback)
+        val bonusText = if (headingError <= 8f) {
+            "BONUS READY"
+        } else {
+            "bonus inactive"
+        }
 
-        isLiveTracking = false
-        liveTrackingButton.text = "Start Live Tracking"
-        locationStatusTextView.text = "Location status: live tracking stopped"
+        headingInfoTextView.text =
+            "Current heading: ${formatHeading(smoothedHeadingDegrees)}° ${headingToDirection(smoothedHeadingDegrees)} | " +
+                    "Target heading: ${formatHeading(requiredHeadingDegrees)}° ${headingToDirection(requiredHeadingDegrees)} | " +
+                    "Error: ${formatHeading(headingError)}° | $bonusText"
     }
 
-    private fun setHomeHere() {
+    private fun updateDebugText() {
         val location = currentLocation
 
-        if (location == null) {
-            Toast.makeText(
-                this,
-                "Get your current location before setting home.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
+        val locationText = if (location != null) {
+            "Lat ${formatCoordinate(location.latitude)}, Lon ${formatCoordinate(location.longitude)}, Accuracy ${formatNumber(location.accuracy)} m"
+        } else {
+            "Location not set"
         }
 
-        homeLocation = Location("home").apply {
-            latitude = location.latitude
-            longitude = location.longitude
-        }
-
-        homeLocationTextView.text =
-            "Home location:\nLatitude: ${formatNumber(location.latitude)}\n" +
-                    "Longitude: ${formatNumber(location.longitude)}"
-
-        updateDistanceToHomeUi()
+        debugInfoTextView.text =
+            "Debug: Accel X ${formatNumber(accelerometerValues[0])}, Y ${formatNumber(accelerometerValues[1])}, Z ${formatNumber(accelerometerValues[2])} | " +
+                    "Mag X ${formatNumber(magnetometerValues[0])}, Y ${formatNumber(magnetometerValues[1])}, Z ${formatNumber(magnetometerValues[2])}\n" +
+                    locationText
     }
 
-    private fun updateDistanceToHomeUi() {
-        val current = currentLocation
-        val home = homeLocation
-
-        if (current == null || home == null) {
-            distanceToHomeTextView.text = "Distance to home: --"
-            return
+    override fun onGameTick(
+        score: Int,
+        elapsedSeconds: Float,
+        headingBonusActive: Boolean,
+        enemiesOnScreen: Int
+    ) {
+        val bonusText = if (headingBonusActive) {
+            "ACTIVE"
+        } else {
+            "inactive"
         }
 
-        val results = FloatArray(2)
+        scoreTextView.text =
+            "Score: $score | Time: ${formatNumber(elapsedSeconds)}s | Heading bonus: $bonusText | Enemies: $enemiesOnScreen"
+    }
 
-        Location.distanceBetween(
-            current.latitude,
-            current.longitude,
-            home.latitude,
-            home.longitude,
-            results
+    override fun onGameOver(finalScore: Int) {
+        scoreTextView.text = "Final Score: $finalScore"
+
+        resetForNewAttempt(
+            "Game over. Final score: $finalScore. Set current position again to play another round."
         )
-
-        val distanceMeters = results[0]
-        var bearingDegrees = results[1]
-
-        if (bearingDegrees < 0) {
-            bearingDegrees += 360f
-        }
-
-        distanceToHomeTextView.text =
-            "Distance to home: ${formatNumber(distanceMeters)} m\n" +
-                    "Bearing to home: ${formatNumber(bearingDegrees)}° ${headingToDirection(bearingDegrees)}"
     }
 
     @Suppress("DEPRECATION")
@@ -511,21 +424,26 @@ class MainActivity : Activity(), SensorEventListener {
             }
 
             if (permissionGranted) {
-                locationStatusTextView.text = "Location status: permission granted."
-
-                when (pendingLocationAction) {
-                    LocationAction.ONE_TIME_LOCATION -> requestCurrentLocationFromDevice()
-                    LocationAction.LIVE_TRACKING -> startLiveTracking()
-                    LocationAction.NONE -> updateLocationPermissionText()
-                }
-
-                pendingLocationAction = LocationAction.NONE
+                requestCurrentPositionForChallenge()
             } else {
-                pendingLocationAction = LocationAction.NONE
-                locationStatusTextView.text =
-                    "Location status: permission denied. GPS features cannot run without location permission."
+                gameStatusTextView.text =
+                    "Location permission denied. The GPS-based target heading cannot be calculated."
             }
         }
+    }
+
+    private fun calculateHeadingError(current: Float, target: Float): Float {
+        return abs(((current - target + 540f) % 360f) - 180f)
+    }
+
+    private fun normalizeHeading(value: Float): Float {
+        var result = value % 360f
+
+        if (result < 0f) {
+            result += 360f
+        }
+
+        return result
     }
 
     private fun headingToDirection(degrees: Float): String {
@@ -541,11 +459,54 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun formatHeading(value: Float): String {
+        return String.format("%.0f", value)
+    }
+
     private fun formatNumber(value: Float): String {
         return String.format("%.2f", value)
     }
 
     private fun formatNumber(value: Double): String {
+        return String.format("%.2f", value)
+    }
+
+    private fun formatCoordinate(value: Double): String {
         return String.format("%.6f", value)
+    }
+
+    private fun smoothHeading(previous: Float, current: Float, smoothingFactor: Float): Float {
+        val difference = ((current - previous + 540f) % 360f) - 180f
+        return normalizeHeading(previous + difference * smoothingFactor)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+
+        if (hasFocus) {
+            hideSystemBars()
+        }
+    }
+
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { controller ->
+                controller.hide(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+                )
+
+                controller.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
     }
 }

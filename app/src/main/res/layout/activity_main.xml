@@ -1,185 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="20dp">
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/titleTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="GeoBalance"
+        android:textSize="28sp"
+        android:textStyle="bold"
+    />
+
+    <TextView
+        android:id="@+id/targetInfoTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Set your current position to calculate the target heading."
+        android:textSize="14sp"
+        android:paddingTop="4dp"
+    />
+
+    <TextView
+        android:id="@+id/headingInfoTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Current heading: -- | Target heading: --"
+        android:textSize="14sp"
+        android:paddingTop="4dp"
+        android:visibility="gone"
+    />
+
+    <TextView
+        android:id="@+id/scoreTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Score: 0 | Time: 0.0s | Heading bonus: inactive"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+    />
+
+    <com.android.example.sensornav.GeoBalanceGameView
+        android:id="@+id/geoBalanceGameView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+    />
+
+    <TextView
+        android:id="@+id/gameStatusTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Set current position before starting. Keep the blue dot in the bullseye, avoid enemies, and point toward the target heading for bonus points."
+        android:textSize="14sp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+    />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/titleTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="SensorNav"
-            android:textSize="30sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp"
-        />
-
-        <TextView
-            android:id="@+id/subtitleTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Sensors + GPS location demo"
-            android:textSize="16sp"
-            android:paddingBottom="20dp"
-        />
-
-        <TextView
-            android:id="@+id/sensorStatusTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Checking sensor availability..."
-            android:textSize="16sp"
-            android:paddingBottom="20dp"
-        />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Accelerometer"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp"
-        />
-
-        <TextView
-            android:id="@+id/accelerometerDataTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Waiting for accelerometer data..."
-            android:textSize="16sp"
-            android:paddingBottom="16dp"
-        />
-
-        <TextView
-            android:id="@+id/tiltDataTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Pitch: --\nRoll: --"
-            android:textSize="16sp"
-            android:paddingBottom="16dp"
-        />
-
-        <TextView
-            android:id="@+id/shakeStatusTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Shake status: No shake detected"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:paddingBottom="24dp"
-        />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Magnetometer / Compass"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp"
-        />
-
-        <TextView
-            android:id="@+id/magnetometerDataTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Waiting for magnetometer data..."
-            android:textSize="16sp"
-            android:paddingBottom="16dp"
-        />
-
-        <TextView
-            android:id="@+id/compassDataTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Heading: --"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:paddingBottom="24dp"
-        />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="GPS / Location"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp"
-        />
+        android:orientation="horizontal">
 
         <Button
-            android:id="@+id/getLocationButton"
-            android:layout_width="match_parent"
+            android:id="@+id/setCurrentPositionButton"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Get Current Location"
-        /> <!-- Location Ping Button -->
+            android:layout_weight="1"
+            android:text="Set Current Position"
+        /> <!-- Button to Set Position for Direction -->
 
         <Button
-            android:id="@+id/liveTrackingButton"
-            android:layout_width="match_parent"
+            android:id="@+id/startGameButton"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Start Live Tracking"
-            android:layout_marginTop="8dp"
-        /> <!-- Button to Start Live Tracking -->
-
-        <Button
-            android:id="@+id/setHomeLocationButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Set Home Here"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="16dp"
-        /> <!-- Set Home Button -->
-
-        <TextView
-            android:id="@+id/locationStatusTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Location status: waiting for permission or location request"
-            android:textSize="16sp"
-            android:paddingBottom="12dp"
-        />
-
-        <TextView
-            android:id="@+id/locationDataTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Latitude: --\nLongitude: --\nAccuracy: --\nAltitude: --\nProvider: --\nTime: --"
-            android:textSize="16sp"
-            android:paddingBottom="16dp"
-        />
-
-        <TextView
-            android:id="@+id/homeLocationTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Home location: not set"
-            android:textSize="16sp"
-            android:paddingBottom="12dp"
-        />
-
-        <TextView
-            android:id="@+id/distanceToHomeTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Distance to home: --"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:paddingBottom="24dp"
-        />
-
-        <TextView
-            android:id="@+id/instructionsTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Test instructions:\n• Tilt the phone to change pitch and roll.\n• Rotate the phone to change compass heading.\n• Shake the phone to trigger shake detection.\n• Use the emulator location controls or a physical phone to test GPS.\n• Tap Get Current Location, then Set Home Here."
-            android:textSize="16sp"
-        />
-
+            android:layout_weight="1"
+            android:text="Start Game"
+            android:enabled="false"
+        /> <!-- Start Game Button -->
     </LinearLayout>
-</ScrollView>
+
+    <TextView
+        android:id="@+id/debugInfoTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Debug: waiting for sensors and GPS."
+        android:textSize="12sp"
+        android:paddingTop="8dp"
+    />
+
+</LinearLayout>
